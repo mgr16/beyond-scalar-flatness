@@ -94,12 +94,6 @@ specification and execution in `docs/deviations.md`, and critical escalations un
 `docs/escalations/`. Generated rows and artifacts must retain `run_id`, `config_hash`, and
 `code_sha` provenance. External tracking services are intentionally not used.
 
-## Use of AI tools
-
-Large language model-based tools were used as assistants throughout this project, for research
-planning, implementation, code review and auditing, and documentation. The author takes full
-responsibility for the content of this repository.
-
 ## License
 
 The code (source, scripts, tests, and configuration files) is released under the MIT License; see
