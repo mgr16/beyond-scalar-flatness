@@ -1,0 +1,9 @@
+name: cifar10
+num_classes: 10
+raw_train_size: 50000
+train_pool_size: 50000
+probe_pool_size: 2048
+val_sanity_size: 2048
+split_seed: 20260716
+split_sha256: 7b8c763764d91bd5694754ece06816a534a72fb796ef0bf4f6678a25a9aa90c1
+download_sha256: null

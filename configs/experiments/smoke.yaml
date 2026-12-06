@@ -1,0 +1,37 @@
+experiment: smoke
+dataset:
+  name: fmnist
+  root: artifacts/data
+  download: true
+  split_seed: 20260716
+  probe_pool_size: 2048
+  val_sanity_size: 2048
+model:
+  name: mlp
+  input_dim: 784
+  hidden_dims: [512, 512]
+  num_classes: 10
+training:
+  epochs: 10
+  optimizer: sgd
+  momentum: 0.9
+  weight_decay: 0.0
+  batch_size: 512
+  scheduler: cosine
+  loss: cross_entropy
+  label_smoothing: 0.0
+  amp: false
+  device: auto
+cells:
+  - cell_id: smoke_lr_low
+    lr: 0.03
+  - cell_id: smoke_lr_high
+    lr: 0.1
+seeds: [0, 1]
+profile:
+  families: [A, B]
+  n_directions: 64
+  train_eval_size: 4096
+  probe_size: 1024
+  n_bootstrap: 200
+  write_every: 64

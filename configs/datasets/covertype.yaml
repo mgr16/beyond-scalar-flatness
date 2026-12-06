@@ -1,0 +1,12 @@
+name: covertype
+num_classes: 7
+raw_size: 581012
+population_test_fraction: 0.2
+population_split: stratified
+population_split_seed: 20260716
+train_pool_size: 464809
+probe_pool_size: 2048
+val_sanity_size: 2048
+split_seed: 20260716
+split_sha256: db7802845859eb022f85e16043cead331b20616af60878927938925165ff979d
+download_sha256: null

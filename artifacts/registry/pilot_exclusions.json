@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "exclusions": [
+    {
+      "run_id": "7d75337141f237cc",
+      "cell_id": "pilot-036",
+      "seed_index": 0,
+      "stratum": "fmnist-cnn_small",
+      "error_class": "FloatingPointError",
+      "attempts": 3,
+      "evidence": {
+        "hosts": [
+          "community-rtx4090",
+          "secure-eu-cz-1-rtx4090"
+        ],
+        "reproduction": "The same non-finite training-loss failure reproduced across both hosts."
+      },
+      "decided_by": "ESC-003"
+    }
+  ]
+}

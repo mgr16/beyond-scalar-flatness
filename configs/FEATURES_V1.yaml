@@ -1,0 +1,86 @@
+schema: FEATURES_V1
+version: 1.1.0
+frozen_decision: FROZEN-06
+status: gng1_working_dictionary
+
+# Frozen perturbation grids (FROZEN-04).  Family C is intentionally not part
+# of the complete-case predictor dictionary because it is measured only on a
+# pilot subsample.
+families:
+  A: [0.0001, 0.0003, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3]
+  B: [0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 0.5, 1.0]
+
+distances: [jsd, l2_logits, cos, dmargin, disagree, kl_sym]
+canonical_distance: jsd
+quantiles:
+  q10: 0.10
+  q50: 0.50
+  q90: 0.90
+
+joint:
+  spearman_distances: [jsd, l2_logits, cos, dmargin, disagree, kl_sym]
+  si:
+    epsilon_loss: 0.10
+    tau_distance: 0.01
+  pd:
+    epsilon_loss: 0.05
+  quadrants:
+    epsilon_loss: 0.10
+    tau_distance: 0.01
+  cdf:
+    sigmas: [0.01, 0.03, 0.10]
+    epsilon_loss: [0.01, 0.05, 0.10, 0.50]
+    tau_distance: [0.005, 0.01, 0.05, 0.20]
+
+multiscale:
+  sigma_mid: 0.03
+  slope_regimes:
+    low:
+      max_sigma: 0.03
+    high:
+      min_sigma: 0.03
+  knee_loss: 0.10
+  log_floor: 1.0e-12
+  knee_not_reached: largest_sigma
+
+# Z(beta, gamma, sigma) = E exp(-beta * delta_loss - gamma * JSD).
+# It remains disabled unless its incremental DEV signal passes the metric
+# freeze decision prescribed by FROZEN-06.
+optional_z:
+  enabled: false
+  beta: [1.0, 10.0, 100.0]
+  gamma: [0.0, 10.0, 100.0]
+
+nan_policy:
+  mode: finite_observations
+  empty_statistic: 0.0
+
+# ESC-004 D5 (v1.1): threshold CDFs of each margin join the marginal block in every
+# sigma of A and B, with the cuts of the frozen joint CDF grid, so the M->J contrast
+# measures only the joint excess.
+marginal_cdf:
+  epsilon_loss: [0.01, 0.05, 0.10, 0.50]
+  tau_distance: [0.005, 0.01, 0.05, 0.20]
+
+# ESC-004 D3 (v1.1): named family-B features in per-run quantile form at the
+# stratum's sigma_mid.  The constants are fixed by these rules from the canonical
+# eligible DEV runs (replicate 0) by scripts/fix_feature_constants.py and live in
+# constants_file; they are never edited by hand.  The provisional constants above
+# (sigma_mid 0.03, epsilon 0.1/0.05, tau 0.01) remain as sensitivity (D3.3 i).
+strata:
+  family: B
+  constants_file: FEATURES_V1_strata.json
+  sigma_mid_target_q50_loss: 0.05
+  high_loss_quantile: 0.75
+  low_loss_quantile: 0.25
+  quadrant_loss_quantile: 0.50
+  tau_d_quantile: 0.50
+  sensitivity:
+    epsilon_loss_quantile: 0.50
+    tau_distance_quantile: 0.25
+  # ESC-004 D4: a grid sigma is a destruction anchor of the stratum if the pooled
+  # median top-1 disagreement >= 0.5 or the pooled q50 of delta_loss >= 1.0 nat.
+  # The knee is the median across runs of the first sigma with q50_run(delta_loss)
+  # > multiscale.knee_loss; scales strictly below it are pre-knee.
+  destruction_median_disagreement: 0.50
+  destruction_q50_loss: 1.0

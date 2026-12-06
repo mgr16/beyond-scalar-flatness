@@ -1,0 +1,69 @@
+experiment: pilot_controls
+registry_path: artifacts/registry/runs.parquet
+pilot_run_ids_path: artifacts/registry/pilot_run_ids.json
+profile_dir: artifacts/profiles
+profile_runtime_ledger: artifacts/metrics/profile_runtime.jsonl
+control_runtime_ledger: artifacts/metrics/control_runtime.jsonl
+feature_spec_path: configs/FEATURES_V1.yaml
+
+budget:
+  accelerator_hours: 30.0
+  allowance_fraction: 0.20
+
+outputs:
+  controls: artifacts/metrics/controls.parquet
+  reliability: artifacts/metrics/reliability.parquet
+  report: artifacts/metrics/controls_report.md
+  random_label_plan: artifacts/registry/random_label_control_plan.json
+
+profiles:
+  families: [A, B]
+  n_directions: 64
+  n_bootstrap: 0
+  write_every: 64
+  master_seed: 20260716
+  device: auto
+
+selection:
+  probe_models: 24
+  symmetry_models_per_stratum: 24
+  nonconverged_models: 16
+  reliability_models_per_stratum: 30
+  random_label_cells: 8
+
+shuffle:
+  population_role: canonical
+
+probes:
+  random_distribution: uniform_0_1
+  pixel_permutation: shared_across_examples
+
+random_labels:
+  protocol: iid_uniform_10
+  fraction: 1.0
+  require_checkpoint: true
+  require_outcomes: true
+  require_profile: true
+
+symmetry:
+  relu_alphas: [0.5, 2.0, 10.0]
+  max_logit_drift: 1.0e-5
+
+reliability:
+  replicate_ids: [0, 1, 2]
+  n_bootstrap: 200
+
+drift:
+  relative_floor: 1.0e-8
+  formula: absolute_over_max_magnitude
+
+b0:
+  fields:
+    - optimizer
+    - lr
+    - weight_decay
+    - batch_size
+    - label_smoothing
+    - augmentation
+    - architecture
+    - dataset

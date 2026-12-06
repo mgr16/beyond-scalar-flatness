@@ -1,0 +1,79 @@
+# Frozen novelty re-audit queries (RESEARCH_PLAN §2.1; ESC-004 D10; AMD-003 B10).
+# scripts/novelty_audit.py runs them against the arXiv API (or an --offline fixture) and flags
+# every unknown result whose title+abstract matches ALL term groups as a direct-hit candidate.
+# A candidate is not a hit: it is reviewed and, if it is a direct hit, escalated (ESC-novelty).
+schema: novelty_queries/v1
+frozen: "2026-12-05"
+max_results_per_query: 50
+queries:
+  - id: attack-joint-multiscale
+    text: 'joint distribution "loss change" "function change" weight perturbations multiple scales predicting generalization'
+  - id: attack-prediction-stability
+    text: prediction stability function-space proxy flat minima
+  - id: attack-multiscale-measure
+    text: weight perturbation output change generalization measure multiscale
+  - id: attack-spurious-sharpness
+    text: spurious sharpness functional change weight perturbation generalization
+  - id: attack-function-space-flatness
+    text: function space flatness perturbation scale calibration generalization
+  - id: attack-preregistered-measures
+    text: preregistered evaluation generalization measures flatness
+  - id: seed-functional-sam
+    text: Avoiding Spurious Sharpness Minimization Functional-SAM
+  - id: seed-volume-hypothesis
+    text: Revisiting the Volume Hypothesis Wang-Landau
+  - id: seed-fragile-measures
+    text: Many Generalization Measures Are Fragile
+  - id: seed-sharpness-complexity
+    text: sharpness and complexity jointly explain generalization
+  - id: seed-sampling-probability
+    text: Estimating the Probability of Sampling a Trained Neural Network
+  - id: seed-fantastic-measures
+    text: Fantastic Generalization Measures and Where to Find Them
+# Works already known and positioned (seeds and NEAR results of the audits); never candidates.
+known_ids:
+  seeds:
+    - "1611.01838"
+    - "1703.04933"
+    - "2103.06219"
+    - "2204.11326"
+    - "2202.03038"
+    - "2501.18812"
+    - "2502.02407"
+    - "2503.13145"
+    - "2606.29043"
+    - "2606.31282"
+    - "2510.18934"
+    - "1912.02178"
+    - "2602.07135"
+    - "2603.14768"
+  near:
+    - "openreview:CgwJ12dkiT"
+    - "2605.05209"
+    - "2608.22361"
+    - "2106.04765"
+    - "2012.07976"
+# A direct-hit candidate matches at least one term of EVERY group (case-insensitive).
+direct_hit_term_groups:
+  perturbation:
+    - weight perturbation
+    - parameter perturbation
+    - perturbations of the weights
+    - random perturbation
+  joint_loss_function:
+    - joint distribution
+    - jointly
+    - function change
+    - functional change
+    - output change
+    - prediction change
+  multiscale:
+    - multiscale
+    - multi-scale
+    - multiple scales
+    - scales
+    - radii
+  generalization:
+    - generalization
+    - generalisation
+    - calibration

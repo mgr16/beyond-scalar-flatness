@@ -1,0 +1,47 @@
+experiment: pilot
+registry_path: artifacts/registry/runs.parquet
+run_ids_path: artifacts/registry/pilot_run_ids.json
+profile_factory: src.experiments.pilot:pilot_profile_runtime
+
+budget:
+  accelerator_hours: 30
+  allowance_fraction: 0.20
+
+dataset:
+  name: fmnist
+  root: artifacts/data
+  download: true
+  split_seed: 20260716
+  probe_pool_size: 2048
+  val_sanity_size: 2048
+
+population:
+  device: auto
+  lhs_cells: 64
+  lhs_seed: 20260716
+  seeds_per_cell: 3
+  epochs: 40
+  matched_runs: 16
+  matched_target_ce: 0.05
+  matched_max_epochs: 120
+  learning_rates:
+    sgd: {low: 0.03, high: 0.15}
+    adamw: {low: 0.0003, high: 0.003}
+
+profiles:
+  families: [A, B]
+  n_directions: 64
+  n_bootstrap: 200
+  write_every: 64
+  family_c_fisher_examples: 256
+  device: auto
+  output_path: artifacts/profiles/raw_{run_id}.parquet
+
+baselines:
+  volume_threshold: 0.1
+  volume_pseudocount: 0.5
+
+controls:
+  nonconverged_checkpoint_runs: 16
+  fisher_models: 30
+  icc_models: 30

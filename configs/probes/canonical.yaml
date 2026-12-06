@@ -1,0 +1,11 @@
+name: canonical
+source: probe_pool
+size: 1024
+labels: null
+seed_purpose: canonical_probe
+
+sensitivities:
+  train_inputs: 1024
+  augmented_probe: 1024
+  shifted_cifar10c_severity: 1
+  destroyed_permuted_pixels: 1024

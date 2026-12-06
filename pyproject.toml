@@ -1,0 +1,99 @@
+[build-system]
+requires = ["setuptools>=75", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "beyond-scalar-flatness"
+version = "0.1.0"
+description = "Reproducible implementation of multiscale joint loss-function stability profiles."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "BSF contributors" }]
+dependencies = [
+  "matplotlib>=3.9,<4",
+  "numpy>=2.0,<2.5",
+  "pandas>=2.2,<3",
+  "pyarrow>=17,<22",
+  "pydantic>=2.8,<3",
+  "PyYAML>=6.0.2,<7",
+  "scikit-learn>=1.5,<2",
+  "scipy>=1.14,<2",
+  "statsmodels>=0.14.4,<1",
+  "torch==2.8.0",
+  "torchvision==0.23.0",
+  "tqdm>=4.66,<5",
+]
+
+[dependency-groups]
+dev = [
+  "mypy>=1.13,<2",
+  "pre-commit>=4,<5",
+  "pytest>=8.3,<9",
+  "ruff>=0.9,<1",
+  "types-PyYAML>=6.0.12.20240917",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["src", "src.*"]
+
+[tool.setuptools.package-data]
+src = ["py.typed"]
+
+[tool.uv]
+default-groups = ["dev"]
+package = true
+
+[tool.uv.sources]
+torch = [
+  { index = "pytorch-cu128", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+]
+torchvision = [
+  { index = "pytorch-cu128", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.pytest.ini_options]
+addopts = "-ra --strict-config --strict-markers"
+minversion = "8.3"
+testpaths = ["tests"]
+markers = [
+  "parquet: requires the pyarrow Parquet engine",
+  "torch: requires PyTorch",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["artifacts", "paper"]
+
+[tool.ruff.lint]
+select = ["B", "E", "F", "I", "RUF", "SIM", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["B017"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["src"]
+plugins = ["pydantic.mypy"]
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+module = [
+  "matplotlib.*",
+  "pandas.*",
+  "pyarrow.*",
+  "scipy.*",
+  "sklearn.*",
+  "statsmodels.*",
+  "torch.*",
+  "torchvision.*",
+]
+ignore_missing_imports = true

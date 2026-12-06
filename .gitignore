@@ -1,0 +1,68 @@
+# Python and test tooling
+__pycache__/
+*.py[cod]
+*.so
+.Python
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.cache/
+.coverage
+htmlcov/
+.hypothesis/
+
+# Environments and packaging
+.venv/
+.uv-cache/
+venv/
+env/
+*.egg-info/
+build/
+dist/
+
+# Editors and operating systems
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Local secrets and overrides
+.env
+.env.*
+!.env.example
+*.local.yaml
+*.local.yml
+
+# Runtime logs and locks
+*.log
+*.jsonl
+*.parquet.lock
+
+# Generated research artifacts; retain the documented directory skeleton.
+artifacts/**
+!artifacts/**/
+!artifacts/**/.gitkeep
+# Local RunPod recovery snapshots may be large and can contain blinded outcomes.
+artifacts/backups/
+
+# Environment captures are per-run generated provenance.
+environment/captures/*
+!environment/captures/.gitkeep
+
+# Dataset caches and downloads
+/data/
+/datasets/
+
+# TeX build products
+paper/*.aux
+paper/*.bbl
+paper/*.bcf
+paper/*.blg
+paper/*.fdb_latexmk
+paper/*.fls
+paper/*.log
+paper/*.out
+paper/*.pdf
+paper/*.run.xml
+paper/*.synctex.gz

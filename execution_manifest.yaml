@@ -1,0 +1,210 @@
+# execution_manifest.yaml — Beyond Scalar Flatness (BSF) v1.0
+# Manifiesto ejecutable. Documento canónico: RESEARCH_PLAN.md
+meta:
+  project: beyond-scalar-flatness
+  version: "1.0"
+  plan_frozen_on: "2026-07-16"
+  scientific_control: "decisiones congeladas; cambio solo por escalamiento (nivel 3)"
+  execution: "delegada por niveles 1-2 (ver delegation_protocol)"
+  repo_root: "."
+  canonical_plan: "RESEARCH_PLAN.md"
+  master_seed: 20260716
+  done_definition: >
+    Existe un manuscrito cientifico completo, reproducible, compilable y listo
+    para arXiv, cuyas afirmaciones sobreviven una auditoria metodologica,
+    estadistica y de reproducibilidad, incluso si los resultados son negativos,
+    condicionales o refutan la hipotesis inicial. Incluye repositorio
+    reproducible, releases versionadas de codigo y resultados, checklist arXiv
+    completado y recomendacion de venue.
+
+decision_authority:
+  scientific_control:
+    - scientific_question
+    - hypotheses
+    - estimands
+    - primary_outcomes
+    - data_splits
+    - mandatory_baselines
+    - statistical_protocol
+    - go_no_go_gates
+    - central_claims
+    - final_scope
+  delegated_execution:
+    - implementation_details
+    - debugging
+    - performance_optimization
+    - retry_strategy
+    - batching
+    - internal_refactoring
+    - equivalent_dependencies
+    - logging
+    - artifact_management
+    - low_risk_methodological_adjustments
+
+escalation_required_for:
+  - scientific_scope_change
+  - estimand_change
+  - test_data_usage_change
+  - mandatory_baseline_removal
+  - primary_outcome_change
+  - substantial_compute_increase   # > +20% del tier activo
+  - novelty_invalidation
+  - central_claim_change
+
+delegation_protocol:
+  levels:
+    level_1_operativa: "Analizar, decidir, implementar, testear, documentar, continuar. Sin revision."
+    level_2_metodologica_menor: >
+      Alternativas -> opcion mas conservadora -> prueba de validacion ->
+      comparacion con implementacion original cuando sea posible -> documentar ->
+      continuar solo si se mantienen criterios de aceptacion.
+    level_3_critica: >
+      Aislar componente -> suspender solo tickets dependientes -> preparar
+      alternativas -> informe ESC-XXX -> continuar trabajo independiente ->
+      esperar decision de control cientifico antes de producir resultados dependientes.
+  required_logs:
+    - docs/decision_log.md      # entradas DEC-XXX (template en docs/templates/)
+    - docs/deviations.md        # toda desviacion spec<->ejecucion; ninguna silenciosa
+    - docs/escalations/         # informes ESC-XXX
+  non_blocking_rule: true
+
+budget:
+  active_tier: tier2_consumer_gpu
+  max_overrun_pct: 20
+  tiers:
+    tier1_minimal:       { gpu_hours: 20,  storage_gb: 5,   runs: 96,   scope: "fase0 + piloto reducido, sin transferencia" }
+    tier2_consumer_gpu:  { gpu_hours: 200, storage_gb: 40,  runs: 640,  scope: "plan completo P0-P4, preprint completo" }
+    tier3_academic:      { gpu_hours: 800, storage_gb: 120, runs: 1100, scope: "tier2 + ViT-tiny + CIFAR-100 + robustez C10-C + ablacion BN" }
+
+frozen_decisions:
+  - { id: FROZEN-01, what: "Definicion de delta-L (data loss del objetivo, sin weight decay, train_eval 4096, fp64 accum)" }
+  - { id: FROZEN-02, what: "d_f canonica = JSD; 5 secundarias fijas; ninguna distancia nueva post-piloto" }
+  - { id: FROZEN-03, what: "X_probe canonico = 1024 held-out unlabeled; sensibilidades preregistradas" }
+  - { id: FROZEN-04, what: "Familias A/B/C + D y grids de sigma (8 puntos log); B canonica" }
+  - { id: FROZEN-05, what: "n_delta=64 CRN (escalable a 128 solo por gate de fiabilidad, nivel 2)" }
+  - { id: FROZEN-06, what: "Diccionario FEATURES_V1 (incl. SI y PD); constantes finales fijadas en freeze con solo DEV" }
+  - { id: FROZEN-07, what: "Outcomes primarios: accuracy gap y ECE-15-equal-mass" }
+  - { id: FROZEN-08, what: "Unidad=run; cluster=celda HP; estrato=dataset x arquitectura" }
+  - { id: FROZEN-09, what: "Separacion de datos + DEV/LOCKBOX + guards de leakage" }
+
+phases:
+  - id: P0
+    name: scaffold_and_validation
+    tickets: [T00, T01, T02, T03, T04, T05, T06, T07, T08, T09, T10]
+    commands:
+      - "make setup"
+      - "make test"
+      - "make smoke"        # 4 runs FMNIST-MLP end-to-end + perfiles
+      - "make phase0"       # suite de validacion matematica
+    configs: ["configs/experiments/smoke.yaml", "tests/phase0/"]
+    outputs:
+      - "artifacts/registry/runs.parquet"
+      - "artifacts/profiles/raw_smoke.parquet"
+      - "artifacts/metrics/phase0_report.md"
+    acceptance_checks:
+      - "pytest verde incluyendo leakage guards (AST) y propiedades de simetria (|dlogits|<1e-5)"
+      - "error MC relativo < 1e-3 en cuadratico analitico con n_delta=4096"
+      - "convergencia del estimador con pendiente -1/2 (+/-0.1) en log-log"
+      - "CDFs monotonas; probabilidades en [0,1]; resume sin duplicacion"
+      - "perfil completo de 1 modelo FMNIST en < 3 min GPU"
+    stop_conditions:
+      - "GNG-0 falla tras 2 iteraciones de correccion -> ESC (nivel 3)"
+    unlocks: P1
+
+  - id: P1
+    name: pilot
+    tickets: [T11, T12, T13, T14, T15, T16, T17, T18]
+    commands:
+      - "make cuda-preflight"
+      - "python scripts/train_grid.py --experiment pilot --register-only"
+      - "python scripts/train_grid.py --experiment pilot --resume"
+      - "python scripts/build_profiles.py --experiment pilot --families A,B --precond-subset 30 --replicates 3x30"
+      - "python scripts/compute_baselines.py --experiment pilot"
+      - "python scripts/run_controls.py --reliability-only"
+      - "python scripts/power_sim.py --reliability-artifact artifacts/metrics/reliability.parquet --simulations 50 --bootstrap 2000"
+      - "git add -f artifacts/metrics/power_report.md"
+      - "git commit -m 'Preregister final T15 power report'"
+      - "python scripts/run_controls.py"
+      - "python scripts/assemble_meta.py --scope dev"
+      - "python scripts/analyze.py --phase pilot --out artifacts/metrics/gng1_report.md"
+    configs: ["experiments/pilot.yaml", "configs/FEATURES_V1.yaml", "experiments/controls.yaml"]
+    outputs:
+      - "artifacts/metrics/power_report.md    # OBLIGATORIO antes de analyze"
+      - "artifacts/metrics/controls_report.md"
+      - "artifacts/metrics/gng1_report.md"
+    acceptance_checks:
+      - ">=98% de runs en estado done; consumo <= 30 GPU-h registrado"
+      - "power_report FINAL, ligado al ICC outcome-blind y commiteado ANTES del primer analisis del piloto"
+      - "gng1_report con G1-G6 evaluados numericamente"
+    stop_conditions:
+      - "GNG-1 lo decide el control cientifico: GO | PIVOT-NEG | STOP-TECNICO (ver RESEARCH_PLAN.md seccion 12)"
+      - "presupuesto piloto > 30 GPU-h * 1.2 -> ESC"
+    unlocks: P2
+
+  - id: P2
+    name: main_study
+    depends_on_gate: "GNG-1 == GO (o PIVOT-NEG con grid reducido aprobado por control cientifico)"
+    tickets: [T19, T20]
+    commands:
+      - "python scripts/train_grid.py --experiment main_fmnist --resume"
+      - "python scripts/train_grid.py --experiment main_cifar10 --resume"
+      - "python scripts/train_grid.py --experiment main_covertype --resume"
+      - "python scripts/build_profiles.py --experiment main_all --families A,B"
+      - "python scripts/compute_baselines.py --experiment main_all"
+    configs: ["experiments/main_fmnist.yaml", "experiments/main_cifar10.yaml", "experiments/main_covertype.yaml"]
+    outputs:
+      - "particion DEV/LOCKBOX commiteada ANTES de entrenar (artifacts/registry/split_cells.parquet)"
+      - "profiles + baselines + outcomes (lockbox enrutado a artifacts/lockbox/)"
+    acceptance_checks:
+      - ">=97% runs done; particion 50/50 (+/-5%) estratificada y auditada por test"
+      - "consumo <= presupuesto tier2 + 20%"
+    stop_conditions:
+      - "overrun > 20% -> ESC presupuesto"
+    unlocks: P3
+
+  - id: P3
+    name: freeze_lockbox_transfer
+    tickets: [T21, T22, T23]
+    commands:
+      - "python scripts/novelty_audit.py --queries configs/novelty_queries.yaml --out docs/novelty_recheck.md"
+      - "git tag metric-freeze-v1"
+      - "python scripts/final_eval.py --once --endpoints P1,P2,P3 --transfer LOAO,LODO,LOOO,LOLO"
+    configs: ["docs/prereg_v1.md"]
+    outputs:
+      - "docs/prereg_v1.md (endpoints, umbrales, N, exclusiones)"
+      - "artifacts/metrics/final_results.parquet"
+    acceptance_checks:
+      - "GNG-2 aprobado por control cientifico (prereg completo, novedad re-auditada, leakage verde)"
+      - "final_eval ejecutado UNA sola vez; log de ejecucion unico"
+    stop_conditions:
+      - "hit directo de novedad -> ESC-novelty (el control cientifico decide reposicionamiento)"
+      - "cualquier evidencia de contaminacion de test -> ESC critico"
+    unlocks: P4
+
+  - id: P4
+    name: paper_and_release
+    tickets: [T24, T25, T26, T27, T28, T29, T30]
+    commands:
+      - "make figures && make tables"
+      - "make paper            # compila paper/main.pdf"
+      - "python scripts/build_arxiv.py --out artifacts/arxiv_package.tar.gz"
+      - "git tag v1.0-paper"
+    outputs:
+      - "paper/main.pdf"
+      - "artifacts/arxiv_package.tar.gz"
+      - "docs/claims_matrix.md, docs/arxiv_checklist.md, docs/REPRODUCING.md, docs/venue_memo.md"
+      - "release de resultados con sha256 (bundle de artifacts)"
+    acceptance_checks:
+      - "figuras/tablas 100% regeneradas desde parquet (test de regeneracion)"
+      - "cero numeros hardcodeados en el tex (script de verificacion)"
+      - "GNG-3 aprobado por control cientifico (claims matrix completa, endpoints = prereg)"
+      - "auditoria de reproducibilidad: entorno limpio reproduce 2 runs + todas las figuras"
+      - "tarball arXiv compila en contenedor TeXLive limpio; cs.LG primaria, stat.ML secundaria"
+    stop_conditions:
+      - "claims sin evidencia vinculada -> bloqueo de T29/T30 hasta resolver"
+    unlocks: done
+
+milestone_M0:
+  tickets: [T00, T01, T02, T03, T04, T06, T07, T08, T10]
+  budget_gpu_hours: 2
+  success: "make setup && make test && make smoke && make phase0 -> GNG-0 PASS"

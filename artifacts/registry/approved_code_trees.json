@@ -1,0 +1,75 @@
+{
+  "schema": "approved_code_trees/v1",
+  "description": "Approved code states for require_training_code_sha, in order: the frozen training code, then each outcome-blind amendment. Trees are the Git object ids of the executable paths and can be checked in any clone; commit ids refer to the development repository. An open amendment (commit null) may be re-registered until it is sealed.",
+  "executable_paths": [
+    "src",
+    "scripts",
+    "configs",
+    "experiments",
+    "pyproject.toml",
+    "uv.lock",
+    "Makefile"
+  ],
+  "entries": [
+    {
+      "id": "P1-training",
+      "kind": "training",
+      "commit": "fa6231ff0ffe3b31b99ca872e1eb3343987ef82e",
+      "record": "docs/escalations/ESC-003.md",
+      "trees": {
+        "src": "ced583f553fdb452c004d3f00bb3fef8362eba77",
+        "scripts": "8c061843c2774a257624196b9489c5ceb692fb4b",
+        "configs": "76630da29c4a7c474411612b48edc65e577a634e",
+        "experiments": "1e7881e3e226aefeac0cc8d9507ba893e971a434",
+        "pyproject.toml": "fc4f08c6614c14ce547a71ce07f33bd69b022c59",
+        "uv.lock": "bf3b42574df8d3b28b40bca6c08f2fce3c061be1",
+        "Makefile": "44d80b635e0dfb300590f553e6b20c5f79fb5a3a"
+      }
+    },
+    {
+      "id": "ESC-003",
+      "kind": "amendment",
+      "commit": "0df91bf05ef3942130d7504e5f71adfba8fb22aa",
+      "record": "docs/escalations/ESC-003.md",
+      "trees": {
+        "src": "d93196f4e9ff994d444fa544f746e2f088c4adc6",
+        "scripts": "84d3f6dcdb7d696572d07f9e2256dc101cd89de6",
+        "configs": "76630da29c4a7c474411612b48edc65e577a634e",
+        "experiments": "1e7881e3e226aefeac0cc8d9507ba893e971a434",
+        "pyproject.toml": "fc4f08c6614c14ce547a71ce07f33bd69b022c59",
+        "uv.lock": "bf3b42574df8d3b28b40bca6c08f2fce3c061be1",
+        "Makefile": "44d80b635e0dfb300590f553e6b20c5f79fb5a3a"
+      }
+    },
+    {
+      "id": "AMD-002",
+      "kind": "amendment",
+      "commit": "6c8309d1ef4379f70d9924e406b8f2af342366b1",
+      "record": "docs/decision_log.md",
+      "trees": {
+        "src": "875980bb3593173ea5b739ab0fc6cb93b1b600dd",
+        "scripts": "4bc50a98ebff8c801164b49c678547b4e4c61744",
+        "configs": "76630da29c4a7c474411612b48edc65e577a634e",
+        "experiments": "1e7881e3e226aefeac0cc8d9507ba893e971a434",
+        "pyproject.toml": "fc4f08c6614c14ce547a71ce07f33bd69b022c59",
+        "uv.lock": "bf3b42574df8d3b28b40bca6c08f2fce3c061be1",
+        "Makefile": "44d80b635e0dfb300590f553e6b20c5f79fb5a3a"
+      }
+    },
+    {
+      "id": "AMD-003",
+      "kind": "amendment",
+      "commit": "4725ed56979e47874291ee12493868f8378f968f",
+      "record": "docs/decision_log.md",
+      "trees": {
+        "src": "2913a38d893473024cd10711c6a3c288629ee1b0",
+        "scripts": "88d387d6af16b2e2753c875b358c359361ea2046",
+        "configs": "84559421cdbfc09e71a1b8eb3f7b9844373f2e6c",
+        "experiments": "1e7881e3e226aefeac0cc8d9507ba893e971a434",
+        "pyproject.toml": "fbf1d28fd652dbf461df15c8b89bef93fb24c785",
+        "uv.lock": "bf3b42574df8d3b28b40bca6c08f2fce3c061be1",
+        "Makefile": "44d80b635e0dfb300590f553e6b20c5f79fb5a3a"
+      }
+    }
+  ]
+}
