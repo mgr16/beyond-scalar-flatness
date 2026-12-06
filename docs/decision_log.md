@@ -2,15 +2,10 @@
 
 > **Nota sobre los commits citados.** Los identificadores de commit de este documento (`7cb9205`,
 > `fa6231f`, `0df91bf`, `6c8309d`, `c076b1a`, `d3099a7`, `8d66725`, `b8e3eaf`, `8e21ac2`, `3386b1c`,
-> `f029425`, `9a0fd2f`, `e8cab57`, `7a74d54`, `817f571`, `8e6041f`, `eb8d5ec`, `7eae9f0`, `4725ed5`)
-> se refieren al repositorio de desarrollo del proyecto, que no es público. Tienen un árbol de
-> código idéntico al publicado: `7eae9f0` (huellas de git: `src`
-> `2913a38d893473024cd10711c6a3c288629ee1b0`, `scripts` `88d387d6af16b2e2753c875b358c359361ea2046`,
-> `configs` `84559421cdbfc09e71a1b8eb3f7b9844373f2e6c`, `experiments`
-> `1e7881e3e226aefeac0cc8d9507ba893e971a434`, `pyproject.toml`
-> `fbf1d28fd652dbf461df15c8b89bef93fb24c785`, `uv.lock` `bf3b42574df8d3b28b40bca6c08f2fce3c061be1`,
-> `Makefile` `44d80b635e0dfb300590f553e6b20c5f79fb5a3a`); `4725ed5` (huellas de git: `src`
-> `2913a38d893473024cd10711c6a3c288629ee1b0`, `scripts` `88d387d6af16b2e2753c875b358c359361ea2046`,
+> `f029425`, `9a0fd2f`, `e8cab57`, `7a74d54`, `817f571`, `8e6041f`, `eb8d5ec`, `7eae9f0`, `4725ed5`,
+> `b33b941`, `c9fa45d`) se refieren al repositorio de desarrollo del proyecto, que no es público.
+> Tienen un árbol de código idéntico al publicado: `b33b941` (huellas de git: `src`
+> `bc3ac19318b717a2733f3084e6839b07bc5a4bad`, `scripts` `9eeca3db9f4dfb1e2b175c06d54ed89155d1c6b3`,
 > `configs` `84559421cdbfc09e71a1b8eb3f7b9844373f2e6c`, `experiments`
 > `1e7881e3e226aefeac0cc8d9507ba893e971a434`, `pyproject.toml`
 > `fbf1d28fd652dbf461df15c8b89bef93fb24c785`, `uv.lock` `bf3b42574df8d3b28b40bca6c08f2fce3c061be1`,
@@ -1226,3 +1221,108 @@ incluye el tag firmado `prereg-p1-amd003-2026-12-05`, el sello OpenTimestamps y 
 Zenodo u OSF, y tampoco se publica nada por ahora. Mientras tanto, AMD-003 queda identificada por su
 commit (`4725ed5`) y por las huellas registradas en `artifacts/registry/approved_code_trees.json`.
 El sellado externo debe completarse antes de cualquier lectura de outcomes.
+
+## DEC-020 — AMD-004: baselines de dos factores y de estabilidad funcional escalar (ESC-005)
+
+- **Fecha (UTC):** 2026-12-06
+- **Fase / ticket:** P1 / T11, T18, T21
+- **Nivel:** 3 (baselines obligatorios y contrastes del plan estadístico)
+- **Responsable:** Marco García (decisión); ejecución delegada (implementación)
+- **Escalamiento requerido:** sí (ESC-005, resuelta)
+
+### Contexto
+
+La re-auditoría de novedad del 2026-12-06 (`docs/novelty_recheck.md`) y la comparación con FSFP
+(`docs/related_work/fsfp_comparison.md`, que cierra ESC-004 D10.2) dejaron dos huecos en la
+batería de baselines:
+
+- el modelo escalar de dos factores de Cheng et al. (arXiv:2606.29043), el vecino metodológico
+  más próximo, que combina una traza adaptativa del Hessiano a escala finita con una norma de
+  función;
+- una medida escalar de la magnitud del cambio de logits bajo perturbación de pesos, análoga a la
+  logit variance del apéndice C.8 de FSFP (OpenReview `CgwJ12dkiT`). El flip rate de C.8 ya tenía
+  análogo: `baseline_functional_disagreement_sigma_mid` (AMD-003).
+
+Las baselines aún no se han calculado y no se ha leído ningún outcome, `meta.parquet` ni
+contenido de LOCKBOX.
+
+### Decisión
+
+Decisión del autor (Marco García, 2026-12-06), que adopta la opción C de ESC-005 con sus cuatro
+recomendaciones:
+
+- **B2** gana `baseline_function_norm_probe` (‖Z·Π_c‖_F de los logits centrados por ejemplo
+  sobre el probe canónico) y `baseline_adaptive_finite_trace_sigma_0p5`
+  (E[L(w + σ·|w|⊙ε) − L(w)]/σ² con σ = 0,5, 64 direcciones sembradas por run y la pérdida de
+  FROZEN-01 sobre `train_eval`).
+- **B3** gana `baseline_functional_logit_l2_sigma_mid`: la media de `l2_logits` en el σ_mid del
+  estrato, derivada de las filas del perfil, sin GPU.
+- **Contrastes secundarios** C-2F (B1 + par de Cheng) y C-FS (B1 + estabilidad funcional escalar),
+  cada uno frente a sí mismo más todas las features de FEATURES_V1 no excluidas. Se aplica BH
+  sobre los 4 agregados del modelo primario. No entran en GNG-1 ni en P1–P3.
+- **Descriptivo** del modelo de Cheng et al. sobre el accuracy gap: *Pareto contradiction rate* y
+  R² dentro de muestra.
+- **No se adoptan:** R_flat de FSFP (opción de baja prioridad), la λ_max a escala finita de Cheng
+  et al., la logit variance exacta de C.8, la norma de Fisher-Rao y la relative flatness.
+- **Afirmaciones prohibidas nuevas** en `docs/claims_matrix.md`.
+
+### Efectos
+
+- M y J condicionan en las nuevas baselines, así que el contraste M→J (P1) se vuelve más
+  conservador. No cambian las definiciones de P1–P3 ni de E1–E4, los controles de E1, los gates
+  G1, G2, G4 y G6, FEATURES_V1 v1.1.0 ni las exclusiones previas de features. Los valores de
+  `artifacts/metrics/gng1_preflight.md` siguen vigentes.
+- Las rutas 1a y 1b de G3 y G5 se calculan sobre la cadena ampliada.
+- La simulación de potencia no cambia: depende de las dimensiones efectivas de los bloques.
+- Coste: del orden de 0,2–0,3 GPU-h más en la fase de baselines del piloto, cuando se reanude
+  (DEC-019).
+
+### Implementación
+
+- `src/baselines/two_factor.py` (nuevo), `src/baselines/scalar_stability.py` y
+  `src/baselines/__init__.py`;
+- `scripts/compute_baselines.py`;
+- `src/statistics/pilot_analysis.py`;
+- `tests/unit/test_baselines.py` y `tests/unit/test_pilot_analysis.py`;
+- `docs/claims_matrix.md`, `docs/prereg_v1.md`, `docs/novelty_recheck.md`,
+  `docs/related_work/fsfp_comparison.md` y `README.md`.
+
+### Validación
+
+- `ruff check`, `ruff format --check` y `mypy src`: sin incidencias.
+- `pytest`: 306 tests pasan (2026-12-06, CPU).
+- Tests nuevos: forma cerrada de la traza a escala finita en una pérdida cuadrática; semilla,
+  restauración de parámetros, buffers y modo; invariancia de la norma de función al desplazar los
+  logits de cada ejemplo; media de `l2_logits` en σ_mid; composición de los conjuntos C-2F y
+  C-FS; p y q de BH en los agregados del modelo primario, IC sin p ni q en los de GBM, y
+  determinismo; *Pareto contradiction rate* y R² descriptivo en casos conocidos.
+- Revisión previa al sellado (2026-12-06): las filas agregadas de GBM de C-2F y C-FS llevaban
+  p-valor, aunque ESC-005 D3 les asigna IC sin p ni q. `analyze_comparators` calcula ahora el
+  p-valor solo en los agregados del modelo primario, y el test lo comprueba. Cambia la huella de
+  `src` (antes `9df610b`).
+- Huellas registradas de AMD-004 en `artifacts/registry/approved_code_trees.json` (finales;
+  coinciden con las del commit sellado `b33b941`):
+
+| Ruta | Huella de git | Respecto de AMD-003 |
+|---|---|---|
+| `src` | `bc3ac19318b717a2733f3084e6839b07bc5a4bad` | cambia |
+| `scripts` | `9eeca3db9f4dfb1e2b175c06d54ed89155d1c6b3` | cambia |
+| `configs` | `84559421cdbfc09e71a1b8eb3f7b9844373f2e6c` | igual |
+| `experiments` | `1e7881e3e226aefeac0cc8d9507ba893e971a434` | igual |
+| `pyproject.toml` | `fbf1d28fd652dbf461df15c8b89bef93fb24c785` | igual |
+| `uv.lock` | `bf3b42574df8d3b28b40bca6c08f2fce3c061be1` | igual |
+| `Makefile` | `44d80b635e0dfb300590f553e6b20c5f79fb5a3a` | igual |
+
+### Sellado
+
+- AMD-004 queda sellada en el commit `b33b941` (`b33b941d4c3a984a97c0ee9ad98fdc2ee4b8738e`), con la aprobación del
+  autor del 2026-12-06 tras la revisión previa al sellado. Ese commit contiene la corrección de
+  esa revisión; el resto del código, los tests y la documentación de la enmienda entraron en
+  `c9fa45d`. Lo resuelto en ESC-005 (D1–D7) queda implementado en ese estado.
+- El commit de sellado solo registra ese id en la entrada AMD-004 de
+  `artifacts/registry/approved_code_trees.json` y en la tabla de enmiendas de
+  `docs/prereg_v1.md`. No toca rutas ejecutables, así que las huellas no cambian.
+- AMD-004 queda sellada antes de `compute_baselines.py`, de T15 FINAL y de `assemble_meta.py`,
+  como exige ESC-005 D7.
+- El sellado externo (tag firmado, OpenTimestamps y depósito del bundle público) sigue diferido
+  (DEC-019, ampliación).

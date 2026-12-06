@@ -1087,6 +1087,7 @@ def _compute_row(
     values = compute_baselines(
         model,
         train_eval,
+        probe=runtime["probe"],
         profile=profile,
         loss_spec=loss_spec,
         sigma_mid=_stratum_sigma_mid(record, raw),

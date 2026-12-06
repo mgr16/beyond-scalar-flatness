@@ -70,6 +70,21 @@
         "uv.lock": "bf3b42574df8d3b28b40bca6c08f2fce3c061be1",
         "Makefile": "44d80b635e0dfb300590f553e6b20c5f79fb5a3a"
       }
+    },
+    {
+      "id": "AMD-004",
+      "kind": "amendment",
+      "commit": "b33b941d4c3a984a97c0ee9ad98fdc2ee4b8738e",
+      "record": "docs/decision_log.md",
+      "trees": {
+        "src": "bc3ac19318b717a2733f3084e6839b07bc5a4bad",
+        "scripts": "9eeca3db9f4dfb1e2b175c06d54ed89155d1c6b3",
+        "configs": "84559421cdbfc09e71a1b8eb3f7b9844373f2e6c",
+        "experiments": "1e7881e3e226aefeac0cc8d9507ba893e971a434",
+        "pyproject.toml": "fbf1d28fd652dbf461df15c8b89bef93fb24c785",
+        "uv.lock": "bf3b42574df8d3b28b40bca6c08f2fce3c061be1",
+        "Makefile": "44d80b635e0dfb300590f553e6b20c5f79fb5a3a"
+      }
     }
   ]
 }

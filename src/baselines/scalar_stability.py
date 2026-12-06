@@ -124,6 +124,32 @@ def functional_disagreement(
     return min(1.0, max(0.0, result))
 
 
+def functional_logit_l2(
+    profile: ProfileLike,
+    *,
+    sigma_mid: float = 0.03,
+    family: str = "B",
+    replicate_id: int | None = None,
+) -> float:
+    """Mean centred-logit L2 change at ``sigma_mid`` from the profile rows (AMD-004, ESC-005 D2).
+
+    The scalar analogue of the logit-variance indicator of FSFP's appendix C.8; it draws no new
+    perturbations and reuses the samples of every other ``sigma_mid`` baseline.
+    """
+
+    values = profile_column(
+        profile,
+        "l2_logits",
+        sigma=sigma_mid,
+        family=family,
+        replicate_id=replicate_id,
+    )
+    result = float(values.mean(dtype=np.float64))
+    if not math.isfinite(result) or result < -1e-12:
+        raise ValueError("profile centred-logit L2 mean must be finite and non-negative")
+    return max(0.0, result)
+
+
 def scalar_stability_baselines(
     profile: ProfileLike,
     *,
@@ -174,6 +200,12 @@ def scalar_stability_baselines(
             family=family,
             replicate_id=replicate_id,
         ),
+        "baseline_functional_logit_l2_sigma_mid": functional_logit_l2(
+            profile,
+            sigma_mid=sigma_mid,
+            family=family,
+            replicate_id=replicate_id,
+        ),
     }
 
 
@@ -187,6 +219,7 @@ __all__ = [
     "expected_functional_stability",
     "functional_disagreement",
     "functional_kl",
+    "functional_logit_l2",
     "functional_stability",
     "local_entropy",
     "local_entropy_proxy",

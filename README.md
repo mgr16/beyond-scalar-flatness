@@ -1,5 +1,16 @@
 # Beyond Scalar Flatness (BSF)
 
+> **Nota sobre los commits citados.** Los identificadores de commit de este documento (`b33b941`) se
+> refieren al repositorio de desarrollo del proyecto, que no es público. Tienen un árbol de código
+> idéntico al publicado: `b33b941` (huellas de git: `src`
+> `bc3ac19318b717a2733f3084e6839b07bc5a4bad`, `scripts` `9eeca3db9f4dfb1e2b175c06d54ed89155d1c6b3`,
+> `configs` `84559421cdbfc09e71a1b8eb3f7b9844373f2e6c`, `experiments`
+> `1e7881e3e226aefeac0cc8d9507ba893e971a434`, `pyproject.toml`
+> `fbf1d28fd652dbf461df15c8b89bef93fb24c785`, `uv.lock` `bf3b42574df8d3b28b40bca6c08f2fce3c061be1`,
+> `Makefile` `44d80b635e0dfb300590f553e6b20c5f79fb5a3a`). La procedencia del código publicado se
+> verifica por huella de git (tree hash) de las rutas ejecutables; ver
+> `artifacts/registry/approved_code_trees.json`.
+
 BSF is the reproducible implementation of the frozen research plan in
 [`RESEARCH_PLAN.md`](RESEARCH_PLAN.md). It measures multiscale joint profiles of loss change
 and functional change under parameter perturbations, then audits their reliability,
@@ -67,6 +78,11 @@ be launched on a local MPS or CPU machine.
   construction, adds FEATURES_V1 v1.1.0 with per-stratum constants, and anchors code provenance
   to git tree hashes. Its values were recomputed from profiles, registry and runtime ledgers
   only, in [`artifacts/metrics/gng1_preflight.md`](artifacts/metrics/gng1_preflight.md).
+- **Amendment AMD-004:** outcome-blind, recorded in DEC-020 and sealed at `b33b941` (external
+  seal deferred, DEC-019). Following the 2026-12-06 novelty recheck, it adds the two-factor
+  baselines of Cheng et al. (arXiv:2606.29043) and a scalar logit-change baseline at sigma_mid
+  to the battery, plus two secondary head-to-head contrasts against the multiscale profile
+  features.
 - **Paused:** the remaining pilot phases (baselines, GPU controls, reliability freeze, final
   power analysis and GNG-1) wait until GPU compute is available again (DEC-019). No outcome has
   been read.

@@ -14,14 +14,20 @@ from src.baselines import (
     BASELINE_B1_COLUMNS,
     BASELINE_B2_ADDITIONS,
     BASELINE_B3_ADDITIONS,
+    FINITE_TRACE_COLUMN,
+    FUNCTION_NORM_COLUMN,
 )
 from src.loss_profiles.features_v1 import load_feature_spec
 from src.statistics.pilot_analysis import (
     AnalysisInputError,
     PilotAnalysisConfig,
     PowerReportEvidence,
+    analyze_comparators,
     analyze_pilot_frame,
+    analyze_two_factor_descriptive,
     build_feature_sets,
+    comparator_feature_sets,
+    pareto_contradiction_rate,
     render_gng1_report,
     summarize_cost,
     summarize_reliability,
@@ -281,6 +287,10 @@ def test_pilot_analysis_runs_full_chain_and_renders_all_numeric_gates() -> None:
     assert all(gate.literal_value for gate in result.gates)
     aggregate = result.chain.loc[result.chain["stratum"] == "aggregate_iv"]
     assert aggregate.empty  # n_bootstrap=0: no IV aggregate, so no route 1b or PIVOT-NEG
+    assert set(result.comparators["comparator"]) == {"C-2F", "C-FS"}
+    assert len(result.comparators) == 2 * 2 * 2  # comparators x strata x outcomes (ridge only)
+    assert result.comparators["q_value"].isna().all()  # no aggregate without the bootstrap
+    assert set(result.two_factor["stratum"]) == {"fmnist-cnn_small", "fmnist-mlp"}
 
     report = render_gng1_report(result, power, meta_path="meta.parquet")
     assert "B0 -> B1 -> B2 -> B3 -> M -> J" in report
@@ -293,6 +303,9 @@ def test_pilot_analysis_runs_full_chain_and_renders_all_numeric_gates() -> None:
     assert "31 whole-cell" in report
     assert "knee sigma*=0.3" in report
     assert "Literal status" in report
+    assert "AMD-004 secondary comparators" in report
+    assert "| C-2F |" in report and "| C-FS |" in report
+    assert "Two-factor model of Cheng et al." in report
 
 
 def test_g6_piloto_uses_absolute_cost_and_family_b_aggregate() -> None:
@@ -403,3 +416,74 @@ def test_analysis_rejects_an_exclusion_list_that_disagrees_with_reliability() ->
             power=PowerReportEvidence(Path("power_report.md"), "abc123", 0.90),
             feature_exclusions={"fmnist-mlp": {"feature_joint__b__sigma_0p1__cell_9"}},
         )
+
+
+def _stratum_sets(meta: pd.DataFrame) -> dict[str, object]:
+    return {
+        str(stratum): build_feature_sets(frame)
+        for stratum, frame in meta.groupby("stratum", sort=True)
+    }
+
+
+def test_comparator_sets_use_b1_plus_their_scalar_battery_and_profile_features() -> None:
+    meta = _synthetic_meta()
+    sets = _stratum_sets(meta.loc[meta["population_role"] == "canonical"])
+    comparators = comparator_feature_sets(sets)
+    for stratum, by_name in comparators.items():
+        stages = sets[stratum]
+        profile_features = tuple(c for c in stages["J"] if c not in set(stages["B3"]))
+        two_factor_base, two_factor_added = by_name["C-2F"]
+        assert two_factor_base == (*stages["B1"], FUNCTION_NORM_COLUMN, FINITE_TRACE_COLUMN)
+        assert two_factor_added == profile_features
+        functional_base, functional_added = by_name["C-FS"]
+        assert functional_base == (*stages["B1"], *BASELINE_B3_ADDITIONS)
+        assert functional_added == profile_features
+        assert not any(column.startswith("baseline_") for column in profile_features)
+
+
+def test_comparator_aggregates_carry_bh_q_values_for_the_primary_model() -> None:
+    meta = validate_pilot_meta(_synthetic_meta())
+    canonical = meta.loc[meta["analysis_population_role"] == "canonical"].reset_index(drop=True)
+    config = PilotAnalysisConfig(
+        n_bootstrap=20, outer_splits=2, inner_splits=2, models=("ridge", "gbm"), seed=4
+    )
+    rows = analyze_comparators(canonical, _stratum_sets(canonical), config)
+    aggregate = rows.loc[rows["stratum"] == "aggregate_iv"]
+    assert len(aggregate) == 2 * 2 * 2  # comparators x outcomes x models
+    primary = aggregate.loc[aggregate["model"] == "ridge"]
+    assert primary["q_value"].notna().all()
+    assert (primary["q_value"] >= primary["p_value"] - 1e-12).all()
+    gbm = aggregate.loc[aggregate["model"] == "gbm"]
+    assert gbm["q_value"].isna().all()
+    assert gbm["p_value"].isna().all()  # ESC-005 D3: GBM rows carry CIs without p or q
+    assert gbm["ci_lower"].notna().all()
+    assert rows.loc[rows["stratum"] != "aggregate_iv", "p_value"].isna().all()
+    again = analyze_comparators(canonical, _stratum_sets(canonical), config)
+    pd.testing.assert_frame_equal(rows, again)
+
+
+def test_pareto_contradiction_rate_counts_dominated_pairs() -> None:
+    assert pareto_contradiction_rate([1, 2, 3], [1, 2, 3], [3, 2, 1]) == (1.0, 3)
+    assert pareto_contradiction_rate([1, 2, 3], [1, 2, 3], [1, 2, 3]) == (0.0, 3)
+    assert pareto_contradiction_rate([1, 2, 3], [3, 2, 1], [1, 2, 3])[1] == 0
+    rate, candidates = pareto_contradiction_rate([1, 1], [1, 2], [0, 1])
+    assert candidates == 0 and np.isnan(rate)
+    with pytest.raises(ValueError):
+        pareto_contradiction_rate([1, 2], [1], [1, 2])
+
+
+def test_two_factor_descriptive_recovers_a_linear_gap() -> None:
+    rng = np.random.default_rng(3)
+    frame = pd.DataFrame(
+        {
+            "stratum": ["a"] * 20 + ["b"] * 20,
+            FINITE_TRACE_COLUMN: rng.normal(size=40),
+            FUNCTION_NORM_COLUMN: rng.normal(size=40),
+        }
+    )
+    frame["gap_acc"] = 0.5 + 2.0 * frame[FINITE_TRACE_COLUMN] - frame[FUNCTION_NORM_COLUMN]
+    table = analyze_two_factor_descriptive(frame)
+    assert list(table["stratum"]) == ["a", "b"]
+    np.testing.assert_allclose(table["r_squared_in_sample"], 1.0)
+    np.testing.assert_allclose(table["coef_finite_trace"], 2.0)
+    np.testing.assert_allclose(table["coef_function_norm"], -1.0)

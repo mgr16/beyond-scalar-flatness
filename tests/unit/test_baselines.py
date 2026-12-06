@@ -20,6 +20,7 @@ from src.baselines.scalar_stability import (
     expected_functional_stability,
     functional_disagreement,
     functional_kl,
+    functional_logit_l2,
     local_entropy,
     local_volume,
 )
@@ -27,6 +28,12 @@ from src.baselines.sharpness import (
     expected_sharpness,
     pac_bayes_sigma_from_profile,
     worst_case_sharpness,
+)
+from src.baselines.two_factor import (
+    adaptive_finite_trace,
+    class_centered_function_norm,
+    finite_trace_seed,
+    function_norm,
 )
 from src.functional_metrics.fused_eval import FixedBatch, LossSpec
 
@@ -106,6 +113,7 @@ def _profile() -> pd.DataFrame:
             "jsd": [0.001, 0.002, 0.01, 0.03, 0.1, 0.2],
             "kl_sym": [0.002, 0.004, 0.02, 0.06, 0.2, 0.4],
             "disagree": [0.0, 0.0, 0.25, 0.75, 0.5, 1.0],
+            "l2_logits": [0.01, 0.03, 0.2, 0.4, 1.0, 2.0],
         }
     )
 
@@ -117,6 +125,8 @@ def test_profile_scalar_baselines_reuse_middle_scale_samples() -> None:
     assert functional_kl(profile) == pytest.approx(0.04)
     assert functional_disagreement(profile) == pytest.approx(0.5)
     assert functional_disagreement(profile, sigma_mid=0.1) == pytest.approx(0.75)
+    assert functional_logit_l2(profile) == pytest.approx(0.3)
+    assert functional_logit_l2(profile, sigma_mid=0.1) == pytest.approx(1.5)
     assert local_entropy([0.2, 0.2], beta=10.0) == pytest.approx(0.2)
     assert local_volume([0.0, 0.2], threshold=0.1) == pytest.approx(math.log(0.5))
     assert local_volume([0.2, 0.3], threshold=0.1, pseudocount=0.5) == pytest.approx(
@@ -168,9 +178,11 @@ def test_complete_baseline_schema_and_normalized_margin() -> None:
         torch.tensor([[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]]),
         torch.tensor([0, 1, 0]),
     )
+    probe = FixedBatch(torch.tensor([[2.0, 0.0], [0.0, 1.0]]))
     values = compute_baselines(
         model,
         train_eval,
+        probe=probe,
         profile=_profile(),
         sigma_mid=0.03,
         hessian_max_examples=3,
@@ -181,9 +193,15 @@ def test_complete_baseline_schema_and_normalized_margin() -> None:
     )
     assert tuple(values) == BASELINE_COLUMNS
     assert values["baseline_functional_disagreement_sigma_mid"] == pytest.approx(0.5)
+    assert values["baseline_functional_logit_l2_sigma_mid"] == pytest.approx(0.3)
+    # Probe logits [[2, -1], [0.5, 1]] centre to [[1.5, -1.5], [-0.25, 0.25]].
+    assert values["baseline_function_norm_probe"] == pytest.approx(math.sqrt(4.5 + 0.125))
+    finite_trace = values["baseline_adaptive_finite_trace_sigma_0p5"]
+    assert math.isfinite(finite_trace)
     at_stratum_mid = compute_baselines(
         model,
         train_eval,
+        probe=probe,
         profile=_profile(),
         sigma_mid=0.1,
         hessian_max_examples=3,
@@ -193,6 +211,8 @@ def test_complete_baseline_schema_and_normalized_margin() -> None:
         seed=5,
     )
     assert at_stratum_mid["baseline_expected_sharpness_sigma_mid"] == pytest.approx(0.4)
+    # The finite-scale trace depends on the seed, not on the stratum's sigma_mid.
+    assert at_stratum_mid["baseline_adaptive_finite_trace_sigma_0p5"] == finite_trace
     assert at_stratum_mid["baseline_functional_stability_jsd_sigma_mid"] == pytest.approx(0.15)
     assert all(name.startswith("baseline_") for name in values)
     assert all(math.isfinite(value) for value in values.values())
@@ -200,3 +220,61 @@ def test_complete_baseline_schema_and_normalized_margin() -> None:
     logits = torch.tensor([[3.0, 1.0], [1.0, 3.0]])
     targets = torch.tensor([0, 0])
     assert median_normalized_margin(logits, targets) == pytest.approx(0.0, abs=1e-7)
+
+
+def test_function_norm_centres_each_example_across_classes() -> None:
+    logits = torch.tensor([[1.0, 3.0], [2.0, 2.0]])
+    assert class_centered_function_norm(logits) == pytest.approx(math.sqrt(2.0))
+    shifted = logits + torch.tensor([[10.0], [-4.0]])
+    assert class_centered_function_norm(shifted) == pytest.approx(math.sqrt(2.0))
+    with pytest.raises(ValueError):
+        class_centered_function_norm(torch.ones(3))
+
+    model = nn.Linear(2, 2, bias=False)
+    model.train()
+    with torch.no_grad():
+        model.weight.copy_(torch.tensor([[1.0, 0.0], [0.0, 1.0]]))
+    probe = FixedBatch(torch.tensor([[1.0, 3.0], [2.0, 2.0]]))
+    assert function_norm(model, probe) == pytest.approx(math.sqrt(2.0))
+    assert model.training
+
+
+def _squared_error(outputs: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+    return 0.5 * (outputs.squeeze(-1) - targets.to(outputs.dtype)).square()
+
+
+def test_adaptive_finite_trace_matches_the_quadratic_closed_form() -> None:
+    model = nn.Linear(1, 1, bias=False).double()
+    with torch.no_grad():
+        model.weight.fill_(2.0)
+    inputs = torch.tensor([[1.0], [3.0]], dtype=torch.float64)
+    targets = 2.0 * inputs.squeeze(-1)
+    spec = LossSpec(loss_fn=_squared_error)
+    value = adaptive_finite_trace(model, inputs, targets, spec, seed=11, sigma=0.5, n_samples=64)
+    generator = torch.Generator(device="cpu")
+    generator.manual_seed(11)
+    draws = torch.stack(
+        [torch.randn((1, 1), generator=generator, dtype=torch.float32) for _ in range(64)]
+    ).double()
+    # At the minimum, L(w + d) - L(w) = 0.5 * mean(x^2) * d^2 with d = 0.5 * |w| * eps, so the
+    # estimate is 0.5 * mean(x^2) * w^2 * mean(eps^2) = 0.5 * tr(diag|w| H diag|w|) * mean(eps^2).
+    expected = 0.5 * 5.0 * 4.0 * float(draws.square().mean())
+    assert value == pytest.approx(expected, rel=1e-5)
+
+
+def test_adaptive_finite_trace_is_seeded_and_restores_the_model() -> None:
+    torch.manual_seed(0)
+    model = nn.Sequential(nn.Linear(3, 4), nn.BatchNorm1d(4), nn.ReLU(), nn.Linear(4, 2))
+    model.train()
+    pristine = {name: tensor.detach().clone() for name, tensor in model.state_dict().items()}
+    inputs = torch.randn(8, 3)
+    targets = torch.tensor([0, 1, 0, 1, 1, 0, 0, 1])
+    first = adaptive_finite_trace(model, inputs, targets, seed=finite_trace_seed(5))
+    second = adaptive_finite_trace(model, inputs, targets, seed=finite_trace_seed(5))
+    other = adaptive_finite_trace(model, inputs, targets, seed=finite_trace_seed(6))
+    assert first == second
+    assert first != other
+    assert model.training
+    for name, tensor in model.state_dict().items():
+        torch.testing.assert_close(tensor, pristine[name], rtol=0.0, atol=0.0)
+    assert finite_trace_seed(5) != 5

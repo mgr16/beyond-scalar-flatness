@@ -26,6 +26,9 @@ from src.baselines import (
     BASELINE_B1_COLUMNS,
     BASELINE_B2_ADDITIONS,
     BASELINE_B3_ADDITIONS,
+    FINITE_TRACE_COLUMN,
+    FUNCTION_NORM_COLUMN,
+    TWO_FACTOR_COLUMNS,
 )
 from src.loss_profiles.features_v1 import (
     FEATURE_GROUP_PREFIXES,
@@ -60,6 +63,13 @@ from src.statistics.reliability import (
 from src.utils.seeds import derive_seed
 
 PILOT_OUTCOMES: tuple[str, str] = ("gap_acc", "test_ece")
+# AMD-004 (ESC-005 D3): secondary head-to-head comparators. Each base is B1 plus the named
+# scalar battery; the full model adds every non-excluded FEATURES_V1 profile feature.
+COMPARATORS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("C-2F", TWO_FACTOR_COLUMNS),
+    ("C-FS", BASELINE_B3_ADDITIONS),
+)
+COMPARATOR_PRIMARY_MODEL = "ridge"
 P2_KINDS: tuple[str, str] = ("si", "pd")
 # Nominal anchors of the original G2/G5 reading, kept for the literal columns and as
 # sensitivity; the gates use per-stratum anchors and knee fixed by rule (ESC-004 D4).
@@ -425,6 +435,8 @@ class PilotAnalysisResult:
     strata_constants: Mapping[str, StratumConstants] = field(default_factory=dict)
     g3: G3Assessment | None = None
     g5: G5Assessment | None = None
+    comparators: pd.DataFrame = field(default_factory=pd.DataFrame)
+    two_factor: pd.DataFrame = field(default_factory=pd.DataFrame)
 
 
 def _git(
@@ -1340,6 +1352,203 @@ def analyze_p3(
     return pd.DataFrame(rows)
 
 
+def comparator_feature_sets(
+    feature_sets: Mapping[str, Mapping[str, tuple[str, ...]]],
+) -> dict[str, dict[str, tuple[tuple[str, ...], tuple[str, ...]]]]:
+    """Base and added columns of the AMD-004 comparators (ESC-005 D3), per stratum.
+
+    The base is the stratum's B1 set plus the comparator's scalar battery; the additions are the
+    FEATURES_V1 profile features that survive the pre-outcome exclusions (J minus B3).
+    """
+
+    output: dict[str, dict[str, tuple[tuple[str, ...], tuple[str, ...]]]] = {}
+    for stratum, sets in feature_sets.items():
+        scalar = set(sets["B3"])
+        profile_features = tuple(column for column in sets["J"] if column not in scalar)
+        if not profile_features:
+            raise AnalysisInputError(f"stratum {stratum} has no profile features for AMD-004")
+        output[str(stratum)] = {
+            name: (tuple(dict.fromkeys((*sets["B1"], *extra))), profile_features)
+            for name, extra in COMPARATORS
+        }
+    return output
+
+
+def _bootstrap_p_value(replicates: np.ndarray) -> float:
+    """Two-sided percentile-bootstrap p-value of ``delta_tau = 0``, with the +1 correction."""
+
+    finite = np.asarray(replicates, dtype=np.float64)
+    finite = finite[np.isfinite(finite)]
+    if finite.size == 0:
+        return math.nan
+    tail = min(int(np.count_nonzero(finite <= 0.0)), int(np.count_nonzero(finite >= 0.0)))
+    return float(min(1.0, 2.0 * (tail + 1) / (finite.size + 1)))
+
+
+def _delta_tau_row(
+    comparator: str, stratum: str, outcome: str, model: str, result: DeltaTauResult
+) -> dict[str, object]:
+    return {
+        "comparator": comparator,
+        "stratum": stratum,
+        "outcome": outcome,
+        "model": model,
+        "tau_base": result.tau_base,
+        "tau_full": result.tau_full,
+        "delta_tau": result.delta_tau,
+        "ci_lower": result.lower,
+        "ci_upper": result.upper,
+        "standard_error": result.standard_error,
+        "p_value": None,
+        "q_value": None,
+        "n_obs": result.n_obs,
+        "n_groups": result.n_groups,
+    }
+
+
+def analyze_comparators(
+    meta: pd.DataFrame,
+    feature_sets: Mapping[str, Mapping[str, tuple[str, ...]]],
+    config: PilotAnalysisConfig,
+) -> pd.DataFrame:
+    """AMD-004 secondary contrasts C-2F and C-FS (ESC-005 D3); they never enter GNG-1.
+
+    Each stratum uses the E2 estimator. The inverse-variance aggregate of the primary model
+    carries a percentile-bootstrap p-value; BH runs over those comparator x outcome tests only.
+    """
+
+    sets = comparator_feature_sets(feature_sets)
+    rows: list[dict[str, object]] = []
+    parts: dict[tuple[str, str, str], dict[str, DeltaTauResult]] = defaultdict(dict)
+    for stratum, frame in meta.groupby("stratum", sort=True, observed=True):
+        for name, (base, additions) in sets[str(stratum)].items():
+            for outcome in PILOT_OUTCOMES:
+                for model in config.models:
+                    result = incremental_delta_tau(
+                        frame,
+                        base,
+                        additions,
+                        group_col="cell_id",
+                        outcome=outcome,
+                        model=model,
+                        n_outer_splits=config.outer_splits,
+                        n_inner_splits=config.inner_splits,
+                        n_bootstrap=config.n_bootstrap,
+                        seed=derive_seed(
+                            config.seed, "amd004-comparator", f"{name}|{stratum}|{outcome}|{model}"
+                        ),
+                    )
+                    parts[(name, outcome, model)][str(stratum)] = result
+                    rows.append(_delta_tau_row(name, str(stratum), outcome, model, result))
+    if config.n_bootstrap:
+        aggregates: list[dict[str, object]] = []
+        for (name, outcome_name, model_name), by_stratum in parts.items():
+            if len(by_stratum) < 2:
+                continue
+            aggregate = aggregate_inverse_variance(by_stratum)
+            aggregates.append(
+                {
+                    "comparator": name,
+                    "stratum": AGGREGATE_STRATUM,
+                    "outcome": outcome_name,
+                    "model": model_name,
+                    "tau_base": None,
+                    "tau_full": None,
+                    "delta_tau": aggregate.estimate,
+                    "ci_lower": aggregate.lower,
+                    "ci_upper": aggregate.upper,
+                    "standard_error": aggregate.standard_error,
+                    # ESC-005 D3: only the primary model's aggregate carries inference.
+                    "p_value": (
+                        _bootstrap_p_value(aggregate.bootstrap_replicates)
+                        if model_name == COMPARATOR_PRIMARY_MODEL
+                        else None
+                    ),
+                    "q_value": None,
+                    "n_obs": sum(result.n_obs for result in by_stratum.values()),
+                    "n_groups": sum(result.n_groups for result in by_stratum.values()),
+                }
+            )
+        primary = [
+            index
+            for index, row in enumerate(aggregates)
+            if row["model"] == COMPARATOR_PRIMARY_MODEL
+        ]
+        if primary:
+            adjusted = benjamini_hochberg(
+                [cast(float, aggregates[index]["p_value"]) for index in primary]
+            )
+            for index, value in zip(primary, adjusted, strict=True):
+                aggregates[index]["q_value"] = float(value)
+        rows.extend(aggregates)
+    return pd.DataFrame(rows)
+
+
+def pareto_contradiction_rate(
+    sharpness: Sequence[float] | np.ndarray,
+    complexity: Sequence[float] | np.ndarray,
+    gap: Sequence[float] | np.ndarray,
+) -> tuple[float, int]:
+    """Cheng et al.'s Pareto contradiction rate and its number of candidate pairs.
+
+    A candidate pair has strictly lower sharpness and strictly lower complexity in one model;
+    it is contradictory when that model nevertheless has the larger gap.
+    """
+
+    s = np.asarray(sharpness, dtype=np.float64)
+    c = np.asarray(complexity, dtype=np.float64)
+    g = np.asarray(gap, dtype=np.float64)
+    if not s.shape == c.shape == g.shape or s.ndim != 1:
+        raise ValueError("sharpness, complexity and gap must be one-dimensional and aligned")
+    candidate = (s[:, None] < s[None, :]) & (c[:, None] < c[None, :])
+    contradictory = candidate & (g[:, None] > g[None, :])
+    count = int(np.count_nonzero(candidate))
+    if count == 0:
+        return math.nan, 0
+    return float(np.count_nonzero(contradictory)) / count, count
+
+
+def analyze_two_factor_descriptive(meta: pd.DataFrame) -> pd.DataFrame:
+    """Descriptive replication of Cheng et al.'s two-factor model on the accuracy gap (D3).
+
+    Reports the Pareto contradiction rate and the in-sample R^2 of ``gap ~ S + C`` per stratum;
+    no inference is attached.
+    """
+
+    rows: list[dict[str, object]] = []
+    for stratum, frame in meta.groupby("stratum", sort=True, observed=True):
+        values = frame.loc[:, [FINITE_TRACE_COLUMN, FUNCTION_NORM_COLUMN, "gap_acc"]]
+        values = values.apply(pd.to_numeric, errors="coerce")
+        finite = values.loc[np.isfinite(values.to_numpy(dtype=np.float64)).all(axis=1)]
+        sharpness = finite[FINITE_TRACE_COLUMN].to_numpy(dtype=np.float64)
+        complexity = finite[FUNCTION_NORM_COLUMN].to_numpy(dtype=np.float64)
+        gap = finite["gap_acc"].to_numpy(dtype=np.float64)
+        rate, candidates = pareto_contradiction_rate(sharpness, complexity, gap)
+        r_squared = math.nan
+        coefficients = (math.nan, math.nan)
+        if gap.size > 3:
+            design = np.column_stack((np.ones_like(gap), sharpness, complexity))
+            solution, *_ = np.linalg.lstsq(design, gap, rcond=None)
+            residual = gap - design @ solution
+            total = float(np.sum((gap - gap.mean()) ** 2))
+            if total > 0.0:
+                r_squared = 1.0 - float(residual @ residual) / total
+            coefficients = (float(solution[1]), float(solution[2]))
+        rows.append(
+            {
+                "stratum": str(stratum),
+                "outcome": "gap_acc",
+                "n_obs": int(gap.size),
+                "pareto_contradiction_rate": rate,
+                "candidate_pairs": candidates,
+                "r_squared_in_sample": r_squared,
+                "coef_finite_trace": coefficients[0],
+                "coef_function_norm": coefficients[1],
+            }
+        )
+    return pd.DataFrame(rows)
+
+
 def _column(frame: pd.DataFrame, names: Sequence[str]) -> str | None:
     return next((name for name in names if name in frame), None)
 
@@ -2084,6 +2293,8 @@ def analyze_pilot_frame(
     reparameterization = summarize_reparameterization(controls)
     cost = summarize_cost(validated, controls)
     chain, m_to_j = analyze_chain_detailed(validated, sets, resolved)
+    comparators = analyze_comparators(validated, sets, resolved)
+    two_factor = analyze_two_factor_descriptive(validated)
     p2 = analyze_p2(validated, feature_spec, reliability, resolved)
     p3 = analyze_p3(validated, feature_spec, sets, resolved)
     scale_signal = analyze_scale_signal(
@@ -2127,6 +2338,8 @@ def analyze_pilot_frame(
         strata_constants=constants,
         g3=g3,
         g5=g5,
+        comparators=comparators,
+        two_factor=two_factor,
     )
 
 
@@ -2166,6 +2379,8 @@ def persist_analysis_tables(
         "gates": gates,
         "cost": cost,
         "g5": result.g5.rows if result.g5 is not None else pd.DataFrame(),
+        "comparators": result.comparators,
+        "two_factor": result.two_factor,
     }
     destination.mkdir(parents=True, exist_ok=True)
     written: dict[str, Path] = {}
@@ -2389,6 +2604,44 @@ def render_gng1_report(
             "n_groups",
         ),
     )
+    comparator_table = (
+        _frame_markdown(
+            result.comparators,
+            (
+                "comparator",
+                "stratum",
+                "outcome",
+                "model",
+                "tau_base",
+                "tau_full",
+                "delta_tau",
+                "ci_lower",
+                "ci_upper",
+                "p_value",
+                "q_value",
+                "n_obs",
+            ),
+        )
+        if not result.comparators.empty
+        else "No comparator rows."
+    )
+    two_factor_table = (
+        _frame_markdown(
+            result.two_factor,
+            (
+                "stratum",
+                "outcome",
+                "n_obs",
+                "pareto_contradiction_rate",
+                "candidate_pairs",
+                "r_squared_in_sample",
+                "coef_finite_trace",
+                "coef_function_norm",
+            ),
+        )
+        if not result.two_factor.empty
+        else "No two-factor rows."
+    )
     p2_table = _frame_markdown(
         p2,
         (
@@ -2518,6 +2771,24 @@ Ridge is primary; GBM (depth <=3) is the preregistered sensitivity model.
 
 {chain_table}
 
+## AMD-004 secondary comparators (ESC-005 D3)
+
+Each comparator's base is B1 plus a scalar battery: `C-2F` adds the two-factor pair of
+Cheng et al. (function norm on the probe and adaptive finite-scale trace at sigma=0.5);
+`C-FS` adds the scalar functional stability baselines at sigma_mid (JSD, KL, top-1
+disagreement, centred-logit L2). The full model adds every FEATURES_V1 profile feature that
+survives the pre-outcome exclusions. These contrasts are secondary: they do not enter GNG-1
+or P1-P3. The q-values apply BH to the aggregate primary-model rows only.
+
+{comparator_table}
+
+### Two-factor model of Cheng et al. (descriptive, accuracy gap)
+
+Pareto contradiction rate and in-sample R^2 of `gap ~ finite trace + function norm`;
+no inference is attached.
+
+{two_factor_table}
+
 ## P2: named SI/PD (quantile form at sigma_mid) and D3.3 sensitivities
 
 Each confirmatory p-value uses {permutation_description} whole-cell signature permutations within
@@ -2587,11 +2858,15 @@ __all__ = [
     "PowerReportEvidence",
     "ReliabilitySummary",
     "ReparameterizationSummary",
+    "analyze_comparators",
     "analyze_p2",
     "analyze_p3",
     "analyze_pilot_frame",
+    "analyze_two_factor_descriptive",
     "build_feature_sets",
+    "comparator_feature_sets",
     "load_pilot_meta",
+    "pareto_contradiction_rate",
     "render_gng1_report",
     "summarize_cost",
     "summarize_reliability",

@@ -34,6 +34,7 @@ from .scalar_stability import (
     expected_functional_stability,
     functional_disagreement,
     functional_kl,
+    functional_logit_l2,
     local_entropy,
     local_volume,
     scalar_stability_baselines,
@@ -46,6 +47,14 @@ from .sharpness import (
     pac_bayes_sigma_from_profile,
     worst_case_sharpness,
     worst_case_sharpness_grid,
+)
+from .two_factor import (
+    FINITE_TRACE_COLUMN,
+    FUNCTION_NORM_COLUMN,
+    TWO_FACTOR_COLUMNS,
+    adaptive_finite_trace,
+    finite_trace_seed,
+    function_norm,
 )
 
 MANDATORY_SHARPNESS_RADII: tuple[float, float] = (0.01, 0.05)
@@ -76,6 +85,9 @@ BASELINE_B2_ADDITIONS: tuple[str, ...] = (
     "baseline_local_entropy_beta_1",
     "baseline_local_entropy_beta_10",
     "baseline_local_volume",
+    # AMD-004 (ESC-005 D1): the two-factor pair of Cheng et al. (arXiv:2606.29043).
+    FUNCTION_NORM_COLUMN,
+    FINITE_TRACE_COLUMN,
 )
 BASELINE_B2_COLUMNS: tuple[str, ...] = (*BASELINE_B1_COLUMNS, *BASELINE_B2_ADDITIONS)
 BASELINE_B3_ADDITIONS: tuple[str, ...] = (
@@ -83,6 +95,8 @@ BASELINE_B3_ADDITIONS: tuple[str, ...] = (
     "baseline_functional_kl_sigma_mid",
     # ESC-004 D10.1: prediction-stability proxy derived from the profile rows (no GPU).
     "baseline_functional_disagreement_sigma_mid",
+    # AMD-004 (ESC-005 D2): centred-logit L2 change, analogue of FSFP's logit variance (no GPU).
+    "baseline_functional_logit_l2_sigma_mid",
 )
 BASELINE_B3_COLUMNS: tuple[str, ...] = (*BASELINE_B2_COLUMNS, *BASELINE_B3_ADDITIONS)
 BASELINE_COLUMNS: tuple[str, ...] = BASELINE_B3_COLUMNS
@@ -184,6 +198,7 @@ def compute_baselines(
     model: nn.Module,
     train_eval: FixedBatch | tuple[BatchInputs, Tensor],
     *,
+    probe: FixedBatch | BatchInputs,
     profile: ProfileLike,
     loss_spec: LossSpec | None = None,
     sigma_mid: float,
@@ -207,7 +222,9 @@ def compute_baselines(
     long-form marginal rows rather than drawing any new perturbations.  ``sigma_mid`` is the
     stratum's constant from ``configs/FEATURES_V1_strata.json`` (ESC-004 D3/D10.1) and has no
     default: every sigma_mid quantity (expected sharpness, local entropy/volume, functional
-    JSD/KL/disagreement) is evaluated at it.
+    JSD/KL/disagreement/logit L2) is evaluated at it. ``probe`` is the canonical probe (FROZEN-03,
+    labels never used) on which the AMD-004 function norm is evaluated; the AMD-004 finite-scale
+    trace uses the full ``train_eval`` batch and directions seeded from ``seed``.
     """
 
     if not 0.0 <= label_noise <= 1.0:
@@ -267,6 +284,14 @@ def compute_baselines(
                 "baseline_sharpness_adaptive_rho_0p05": sharpness[("adaptive", 0.05)],
             }
         )
+        result[FUNCTION_NORM_COLUMN] = function_norm(model, probe)
+        result[FINITE_TRACE_COLUMN] = adaptive_finite_trace(
+            model,
+            inputs,
+            targets,
+            spec,
+            seed=finite_trace_seed(seed),
+        )
         result.update(
             scalar_stability_baselines(
                 profile,
@@ -304,16 +329,23 @@ __all__ = [
     "BASELINE_COLUMNS",
     "BASELINE_CONTROL_COLUMNS",
     "BASELINE_SCIENTIFIC_COLUMNS",
+    "FINITE_TRACE_COLUMN",
+    "FUNCTION_NORM_COLUMN",
     "MANDATORY_SHARPNESS_RADII",
+    "TWO_FACTOR_COLUMNS",
     "HessianEstimates",
+    "adaptive_finite_trace",
     "compute_baselines",
     "empirical_loss",
     "estimate_diagonal_fisher",
     "estimate_hessian",
     "expected_functional_stability",
     "expected_sharpness",
+    "finite_trace_seed",
+    "function_norm",
     "functional_disagreement",
     "functional_kl",
+    "functional_logit_l2",
     "hessian_trace_hutchinson",
     "hessian_vector_product",
     "hutchinson_trace",
