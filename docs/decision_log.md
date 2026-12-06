@@ -850,6 +850,14 @@ Ninguna todavía. La entrada existe para que el registro no tenga huecos. Hasta 
 se gasta GPU (plan de reanudación de P1, cabecera); el trabajo CPU de AMD-003 no la requiere. La
 ratificación se añadirá al final de esta entrada, con su fecha, sin modificar lo anterior.
 
+### Ratificación (2026-12-06)
+
+Ratificado por Marco García (2026-12-06): desde el 2026-09-01 el rol de ejecución puede
+desempeñarse mediante ejecución delegada, con la autorización permanente
+del 2026-07-18 (gasto dentro del cap de 36 GPU-h y del saldo existente; fuera de ella: Terminate sin
+backup verificado, recargas de saldo y puntos ESPERAR). Mientras rija la pausa de DEC-019 no se
+gasta GPU; reanudar P1 requiere una decisión nueva del autor.
+
 ## DEC-017 — AMD-002 ratificada y procedencia por huella de árbol; AMD-003 abierta (lote 1)
 
 - **Fecha (UTC):** 2026-12-05
@@ -1210,3 +1218,11 @@ Decisión del autor (Marco García, 2026-12-05):
 - **Impacto científico:** ninguno.
 - **Impacto de cómputo:** ninguno; se consumieron 19,27 de 36 GPU-h.
 - **Reversibilidad:** total. Se reanuda cuando haya cómputo.
+
+### Ampliación (2026-12-06)
+
+Decisión del autor (Marco García, 2026-12-06): el sellado externo de AMD-003 queda diferido. Eso
+incluye el tag firmado `prereg-p1-amd003-2026-12-05`, el sello OpenTimestamps y el depósito en
+Zenodo u OSF, y tampoco se publica nada por ahora. Mientras tanto, AMD-003 queda identificada por su
+commit (`4725ed5`) y por las huellas registradas en `artifacts/registry/approved_code_trees.json`.
+El sellado externo debe completarse antes de cualquier lectura de outcomes.
